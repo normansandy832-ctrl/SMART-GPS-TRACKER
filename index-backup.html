@@ -1,0 +1,523 @@
+ 
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMART GPS TRACKER</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: Arial, sans-serif;
+  background: #eef2f7;
+  color: #172033;
+}
+
+.container {
+  max-width: 650px;
+  margin: auto;
+}
+
+.header {
+  background: #12345a;
+  color: white;
+  padding: 24px 15px;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.header h2 {
+  margin: 0 0 9px;
+}
+
+.header p {
+  margin: 5px;
+  font-size: 13px;
+}
+
+.panel {
+  background: white;
+  padding: 18px;
+  margin-top: 15px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px #00000012;
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: bold;
+  margin-top: 12px;
+}
+
+input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-size: 16px;
+  margin-top: 8px;
+}
+
+button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 10px;
+  border: 0;
+  border-radius: 9px;
+  background: #1769aa;
+  color: white;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+button.stop {
+  background: #b83232;
+}
+
+.status {
+  padding: 12px;
+  background: #edf4fb;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.data {
+  margin-top: 12px;
+  line-height: 2;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+#map {
+  height: 340px;
+  width: 100%;
+  border-radius: 10px;
+  margin-top: 12px;
+}
+
+.footer {
+  text-align: center;
+  font-size: 12px;
+  color: #667085;
+  margin: 20px 0;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <h2>SMART GPS TRACKER</h2>
+    <p>Aplikasi Informasi dan Berbagi Lokasi</p>
+    <p>VERSI 1.1</p>
+  </div>
+
+  <!-- NOMOR HP -->
+  <div class="panel">
+
+    <h3>Nomor HP Tujuan</h3>
+
+    <label for="phone">
+      Masukkan Nomor HP
+    </label>
+
+    <input
+      type="tel"
+      id="phone"
+      inputmode="tel"
+      autocomplete="tel"
+      placeholder="Contoh: 081234567890">
+
+    <button onclick="prepareInvite()">
+      BUAT UNDANGAN BERBAGI LOKASI
+    </button>
+
+    <div class="status" id="inviteStatus">
+      Silakan masukkan nomor HP tujuan.
+    </div>
+
+    <p class="note">
+      Nomor HP digunakan untuk menyiapkan undangan.
+      Lokasi GPS hanya dapat dibagikan oleh pemilik
+      perangkat setelah memberikan persetujuan.
+    </p>
+
+  </div>
+
+  <!-- KONTROL GPS -->
+  <div class="panel">
+
+    <h3>Kontrol GPS Perangkat Ini</h3>
+
+    <div class="status" id="status">
+      GPS belum dijalankan.
+    </div>
+
+    <button onclick="getLocation()">
+      AMBIL LOKASI SAYA
+    </button>
+
+    <button onclick="startTracking()">
+      MULAI PANTAU GPS
+    </button>
+
+    <button class="stop" onclick="stopTracking()">
+      BERHENTI
+    </button>
+
+  </div>
+
+  <!-- INFORMASI KOORDINAT -->
+  <div class="panel">
+
+    <h3>Informasi Koordinat</h3>
+
+    <div class="data">
+
+      <div>
+        Latitude:
+        <b id="lat">-</b>
+      </div>
+
+      <div>
+        Longitude:
+        <b id="lng">-</b>
+      </div>
+
+      <div>
+        Akurasi:
+        <b id="accuracy">-</b>
+      </div>
+
+      <div>
+        Waktu:
+        <b id="time">-</b>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- PETA -->
+  <div class="panel">
+
+    <h3>Peta Lokasi</h3>
+
+    <div id="map"></div>
+
+    <p class="note">
+      Peta menunjukkan lokasi GPS perangkat
+      yang sedang membuka aplikasi ini.
+    </p>
+
+  </div>
+
+  <div class="footer">
+    SMART GPS TRACKER © 2026
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// =================================
+// MEMBUAT PETA
+// =================================
+
+const map = L.map("map").setView([-2.5, 118], 5);
+
+L.tileLayer(
+  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {
+    attribution: "&copy; OpenStreetMap contributors"
+  }
+).addTo(map);
+
+
+// =================================
+// VARIABEL GPS
+// =================================
+
+let marker = null;
+let accuracyCircle = null;
+let watchID = null;
+
+
+// =================================
+// MENYIAPKAN UNDANGAN
+// =================================
+
+function prepareInvite() {
+
+  const raw = document
+    .getElementById("phone")
+    .value.trim();
+
+  const digits = raw.replace(/\D/g, "");
+
+  const status = document.getElementById("inviteStatus");
+
+  if (digits.length < 9 || digits.length > 15) {
+
+    status.textContent =
+      "Nomor HP tidak valid. Periksa kembali nomor yang dimasukkan.";
+
+    return;
+  }
+
+  status.textContent =
+    "Nomor tujuan: " + raw +
+    ". Nomor berhasil diperiksa. Undangan berbagi lokasi " +
+    "belum dikirim. Pemilik HP harus menyetujui dan " +
+    "mengaktifkan berbagi GPS dari perangkatnya.";
+
+}
+
+
+// =================================
+// STATUS GPS
+// =================================
+
+function setStatus(message) {
+
+  document.getElementById("status").textContent = message;
+
+}
+
+
+// =================================
+// MENAMPILKAN POSISI GPS
+// =================================
+
+function showPosition(position) {
+
+  const lat = position.coords.latitude;
+
+  const lng = position.coords.longitude;
+
+  const accuracy = position.coords.accuracy;
+
+  document.getElementById("lat").textContent =
+    lat.toFixed(6);
+
+  document.getElementById("lng").textContent =
+    lng.toFixed(6);
+
+  document.getElementById("accuracy").textContent =
+    Math.round(accuracy) + " meter";
+
+  document.getElementById("time").textContent =
+    new Date(position.timestamp).toLocaleString("id-ID");
+
+  const location = [lat, lng];
+
+  map.setView(location, 17);
+
+  if (marker) {
+
+    marker.setLatLng(location);
+
+  } else {
+
+    marker = L.marker(location).addTo(map);
+
+  }
+
+  marker.bindPopup(
+    "Lokasi GPS perangkat ini"
+  ).openPopup();
+
+
+  if (accuracyCircle) {
+
+    accuracyCircle.setLatLng(location);
+
+    accuracyCircle.setRadius(accuracy);
+
+  } else {
+
+    accuracyCircle = L.circle(location, {
+      radius: accuracy
+    }).addTo(map);
+
+  }
+
+  setStatus("Lokasi GPS berhasil diperoleh.");
+
+}
+
+
+// =================================
+// MENANGANI KESALAHAN GPS
+// =================================
+
+function showError(error) {
+
+  let message = "GPS tidak dapat membaca lokasi.";
+
+  if (error.code === 1) {
+
+    message =
+      "Izin lokasi ditolak. Periksa pengaturan browser.";
+
+  } else if (error.code === 2) {
+
+    message =
+      "Lokasi tidak tersedia. Periksa GPS dan koneksi.";
+
+  } else if (error.code === 3) {
+
+    message =
+      "Waktu pencarian GPS habis. Silakan coba lagi.";
+
+  }
+
+  setStatus(message);
+
+}
+
+
+// =================================
+// MEMERIKSA GPS
+// =================================
+
+function checkGPS() {
+
+  if (!window.isSecureContext) {
+
+    setStatus(
+      "Aplikasi harus dibuka melalui HTTPS."
+    );
+
+    return false;
+
+  }
+
+  if (!navigator.geolocation) {
+
+    setStatus(
+      "Browser tidak mendukung GPS."
+    );
+
+    return false;
+
+  }
+
+  return true;
+
+}
+
+
+// =================================
+// MENGAMBIL SATU KALI LOKASI
+// =================================
+
+function getLocation() {
+
+  if (!checkGPS()) return;
+
+  setStatus("Sedang mencari lokasi GPS...");
+
+  navigator.geolocation.getCurrentPosition(
+
+    showPosition,
+
+    showError,
+
+    {
+      enableHighAccuracy: true,
+      timeout: 30000,
+      maximumAge: 0
+    }
+
+  );
+
+}
+
+
+// =================================
+// MEMULAI PEMANTAUAN GPS
+// =================================
+
+function startTracking() {
+
+  if (!checkGPS()) return;
+
+  if (watchID !== null) {
+
+    setStatus(
+      "Pemantauan GPS sudah berjalan."
+    );
+
+    return;
+
+  }
+
+  setStatus(
+    "Pemantauan GPS sedang berjalan..."
+  );
+
+  watchID = navigator.geolocation.watchPosition(
+
+    showPosition,
+
+    showError,
+
+    {
+      enableHighAccuracy: true,
+      timeout: 30000,
+      maximumAge: 0
+    }
+
+  );
+
+}
+
+
+// =================================
+// MENGHENTIKAN PEMANTAUAN GPS
+// =================================
+
+function stopTracking() {
+
+  if (watchID !== null) {
+
+    navigator.geolocation.clearWatch(watchID);
+
+    watchID = null;
+
+  }
+
+  setStatus(
+    "Pemantauan GPS dihentikan."
+  );
+
+}
+
+</script>
+
+</body>
+</html>
